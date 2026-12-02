@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+opencv-python-headless
+ultralytics
+pytesseract
+pillow
+reportlab
+numpy
+requests
+python-multipart
