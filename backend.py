@@ -31,9 +31,11 @@ import uuid
 from ultralytics import YOLO
 import pytesseract
 from PIL import Image
+import os
 # Point pytesseract to the actual tesseract.exe install location on Windows.
-# Update this path if you installed it somewhere else (check your Tesseract installer's folder).
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+# On Linux/macOS (e.g., GitHub Codespaces), pytesseract uses `tesseract` from PATH.
+if os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Boolean, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from datetime import datetime
