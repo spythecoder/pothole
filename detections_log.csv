@@ -1,0 +1,8 @@
+id,timestamp_sec,confidence,severity,bbox,snapshot_path,logged_at
+1,6.72,0.716,minor,"319,16,371,38",detections\detection_1.jpg,2026-09-22T23:50:32.684389
+2,7.04,0.775,minor,"235,232,323,285",detections\detection_2.jpg,2026-09-22T23:50:33.128225
+3,7.04,0.691,minor,"297,42,373,76",detections\detection_3.jpg,2026-09-22T23:50:33.135221
+4,7.36,0.826,medium,"217,101,374,209",detections\detection_4.jpg,2026-09-22T23:50:33.588480
+5,7.68,0.601,medium,"187,135,326,246",detections\detection_5.jpg,2026-09-22T23:50:33.933255
+6,10.88,0.507,minor,"0,188,35,223",detections\detection_6.jpg,2026-09-22T23:50:36.873064
+7,18.88,0.601,minor,"363,23,419,49",detections\detection_7.jpg,2026-09-22T23:50:44.658001

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Pothole Detection</title>
+<style>
+  :root {
+    --navy: #1a1a2e;
+    --navy2: #16213e;
+    --green: #4caf50;
+    --orange: #ff9800;
+    --red: #f44336;
+    --card: #ffffff;
+    --bg: #f4f5f7;
+    --muted: #64748b;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: #1e293b;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Header ─────────────────────────────────────── */
+  #header {
+    background: linear-gradient(135deg, var(--navy), var(--navy2));
+    color: #fff;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,.2);
+  }
+  #header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  #header .sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  #header a { color: #38bdf8; font-size: 12px; font-weight: 600; text-decoration: none; }
+  #header a:hover { text-decoration: underline; }
+
+  /* ── Status bar ──────────────────────────────────── */
+  #statusbar {
+    background: var(--navy2);
+    color: #cbd5e1;
+    padding: 6px 20px;
+    font-size: 12px;
+    display: flex;
+    gap: 24px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .stat-chip { display: flex; align-items: center; gap: 5px; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+  .dot.green { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.orange { background: var(--orange); }
+  .dot.red { background: var(--red); }
+
+  /* ── Main layout ─────────────────────────────────── */
+  #main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    gap: 0;
+  }
+
+  /* ── Camera panel ────────────────────────────────── */
+  #cam-panel {
+    flex: 1;
+    position: relative;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  #video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  #overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* ── HUD overlay on video ────────────────────────── */
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(0,0,0,.55);
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.8;
+    backdrop-filter: blur(4px);
+  }
+
+  /* ── Controls overlay ────────────────────────────── */
+  #controls {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+  }
+  .btn {
+    padding: 10px 24px;
+    border-radius: 8px;
+    border: none;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity .15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:disabled { opacity: .45; cursor: default; }
+  #startBtn { background: var(--green); color: #fff; }
+  #stopBtn  { background: var(--red);   color: #fff; display: none; }
+
+  /* ── Right sidebar ───────────────────────────────── */
+  #sidebar {
+    width: 300px;
+    flex-shrink: 0;
+    background: var(--card);
+    border-left: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #sidebar-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--navy);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #session-count {
+    background: var(--navy);
+    color: #fff;
+    border-radius: 12px;
+    padding: 1px 8px;
+    font-size: 11px;
+  }
+  #feed {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #f8fafc;
+  }
+  .feed-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    gap: 10px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.05);
+    animation: slideIn .2s ease;
+  }
+  @keyframes slideIn { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
+  .feed-card img {
+    width: 60px; height: 60px;
+    border-radius: 5px;
+    object-fit: cover;
+    background: #e2e8f0;
+    flex-shrink: 0;
+  }
+  .feed-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .badge-major  { background: var(--red); }
+  .badge-medium { background: var(--orange); }
+  .badge-minor  { background: var(--green); }
+
+  #empty-hint {
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 30px 10px;
+  }
+
+  /* ── GPS info strip ──────────────────────────────── */
+  #gps-strip {
+    padding: 7px 16px;
+    background: #eff6ff;
+    border-top: 1px solid #bfdbfe;
+    font-size: 11px;
+    color: #1e40af;
+    font-weight: 600;
+  }
+
+  /* ── Toast ───────────────────────────────────────── */
+  #toast {
+    position: fixed;
+    bottom: 20px; right: 20px;
+    background: var(--navy);
+    color: #fff;
+    padding: 9px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(0,0,0,.2);
+    display: none;
+    z-index: 9999;
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div id="header">
+  <div>
+    <h1>🎥 Live Pothole Detector</h1>
+    <div class="sub">Real-time YOLO inference via WebSocket · CPU mode</div>
+  </div>
+  <a href="/">← Back to Dashboard</a>
+</div>
+
+<!-- Status bar -->
+<div id="statusbar">
+  <div class="stat-chip">
+    <div class="dot" id="wsDot"></div>
+    <span id="wsLabel">Not connected</span>
+  </div>
+  <div class="stat-chip">
+    <span>📡 Server FPS:</span>
+    <strong id="fpsDisplay">—</strong>
+  </div>
+  <div class="stat-chip">
+    <span>🎯 Session saved:</span>
+    <strong id="savedDisplay">0</strong>
+  </div>
+  <div class="stat-chip">
+    <span>📍 GPS:</span>
+    <strong id="gpsStatus">waiting…</strong>
+  </div>
+</div>
+
+<!-- Main -->
+<div id="main">
+
+  <!-- Camera panel -->
+  <div id="cam-panel">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div>Client FPS: <span id="clientFps">—</span></div>
+      <div>Boxes this frame: <span id="boxCount">—</span></div>
+    </div>
+
+    <!-- Controls -->
+    <div id="controls">
+      <button class="btn" id="startBtn">▶ Start Detection</button>
+      <button class="btn" id="stopBtn">⏹ Stop</button>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div id="sidebar-header">
+      📋 Detections This Session
+      <span id="session-count">0</span>
+    </div>
+    <div id="feed">
+      <div id="empty-hint">Start detection to see live results here.</div>
+    </div>
+    <div id="gps-strip" id="gpsStrip">GPS: acquiring…</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Hidden canvas for frame capture (640-wide) -->
+<canvas id="capture" style="display:none"></canvas>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+const WS_URL   = "ws://127.0.0.1:8000/ws/live";
+const CAPTURE_W = 640;   // pixels – width sent to server
+const SEND_HZ   = 2;     // target frames per second sent to WS
+const JPEG_Q    = 0.70;  // JPEG quality for frame encoding
+
+let ws = null;
+let running = false;
+let gpsLat = null, gpsLng = null;
+let gpsWatchId = null;
+let sendTimer = null;
+let lastSendTime = performance.now();
+let clientFpsAccum = 0, clientFpsCount = 0, clientFpsT = performance.now();
+let sessionSaved = 0;
+let wsBusy = false;   // true while waiting for a reply from the server
+
+// ── Elements ──────────────────────────────────────────────────────────────────
+const video      = document.getElementById("video");
+const overlay    = document.getElementById("overlay");
+const captureCanvas = document.getElementById("capture");
+const ctx        = overlay.getContext("2d");
+const captureCtx = captureCanvas.getContext("2d");
+
+const startBtn   = document.getElementById("startBtn");
+const stopBtn    = document.getElementById("stopBtn");
+const wsDot      = document.getElementById("wsDot");
+const wsLabel    = document.getElementById("wsLabel");
+const fpsDisplay = document.getElementById("fpsDisplay");
+const savedDisplay = document.getElementById("savedDisplay");
+const gpsStatusEl = document.getElementById("gpsStatus");
+const clientFpsEl = document.getElementById("clientFps");
+const boxCountEl  = document.getElementById("boxCount");
+const feedEl      = document.getElementById("feed");
+const sessionCountEl = document.getElementById("session-count");
+const gpsStrip    = document.getElementById("gps-strip");
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = "none"; }, 3000);
+}
+
+// ── GPS ───────────────────────────────────────────────────────────────────────
+function startGPS() {
+  if (!navigator.geolocation) {
+    gpsStatusEl.textContent = "unsupported";
+    return;
+  }
+  gpsWatchId = navigator.geolocation.watchPosition(
+    pos => {
+      gpsLat = pos.coords.latitude;
+      gpsLng = pos.coords.longitude;
+      const acc = pos.coords.accuracy ? `±${Math.round(pos.coords.accuracy)}m` : "";
+      gpsStatusEl.textContent = `${gpsLat.toFixed(5)}, ${gpsLng.toFixed(5)} ${acc}`;
+      gpsStrip.textContent    = `📍 GPS: ${gpsLat.toFixed(6)}, ${gpsLng.toFixed(6)} ${acc}`;
+    },
+    err => {
+      gpsStatusEl.textContent = "denied / unavailable";
+      gpsStrip.textContent = "📍 GPS: unavailable (no coordinates will be saved)";
+    },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+  );
+}
+
+function stopGPS() {
+  if (gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId = null;
+  }
+}
+
+// ── Camera ────────────────────────────────────────────────────────────────────
+async function startCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: "environment", width: { ideal: 1280 } },
+    audio: false,
+  });
+  video.srcObject = stream;
+  await new Promise(res => video.onloadedmetadata = res);
+  video.play();
+
+  // Size overlay to match displayed video
+  syncCanvasSize();
+  window.addEventListener("resize", syncCanvasSize);
+}
+
+function syncCanvasSize() {
+  overlay.width  = video.videoWidth  || video.clientWidth;
+  overlay.height = video.videoHeight || video.clientHeight;
+  overlay.style.width  = "100%";
+  overlay.style.height = "100%";
+}
+
+function stopCamera() {
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+}
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    setStatus("connected", "green");
+    toast("WebSocket connected ✓");
+  };
+  ws.onclose = () => {
+    setStatus("disconnected", "red");
+    ws = null;
+    wsBusy = false;
+  };
+  ws.onerror = () => {
+    setStatus("error", "red");
+    toast("WebSocket error — is the server running?");
+  };
+  ws.onmessage = e => {
+    wsBusy = false;
+    try {
+      const msg = JSON.parse(e.data);
+      fpsDisplay.textContent = msg.fps_server ?? "—";
+      savedDisplay.textContent = msg.saved ?? 0;
+      sessionCountEl.textContent = msg.saved ?? 0;
+      sessionSaved = msg.saved ?? 0;
+
+      if (msg.status === "ok" || msg.status === "busy") {
+        drawBoxes(msg.boxes || []);
+        boxCountEl.textContent = (msg.boxes || []).length;
+        if ((msg.boxes || []).length > 0 && msg.status === "ok") {
+          updateFeed(msg.boxes.length);
+        }
+      }
+    } catch {}
+  };
+}
+
+function disconnectWS() {
+  if (ws) { ws.close(); ws = null; }
+  wsBusy = false;
+}
+
+function setStatus(label, color) {
+  wsLabel.textContent = label;
+  wsDot.className = "dot " + color;
+}
+
+// ── Frame capture & send ──────────────────────────────────────────────────────
+function sendFrame() {
+  if (!running || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (wsBusy) return;   // server still processing last frame
+
+  // Client-side FPS tracking
+  const now = performance.now();
+  clientFpsCount++;
+  if (now - clientFpsT >= 1000) {
+    clientFpsEl.textContent = clientFpsCount.toFixed(1);
+    clientFpsCount = 0;
+    clientFpsT = now;
+  }
+
+  // Downscale video to CAPTURE_W
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const scale = CAPTURE_W / vw;
+  captureCanvas.width  = CAPTURE_W;
+  captureCanvas.height = Math.round(vh * scale);
+  captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+
+  captureCanvas.toBlob(blob => {
+    if (!blob) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const b64 = reader.result.split(",")[1];   // strip data: prefix
+      const payload = JSON.stringify({ frame: b64, lat: gpsLat, lng: gpsLng });
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+        wsBusy = true;
+      }
+    };
+    reader.readAsDataURL(blob);
+  }, "image/jpeg", JPEG_Q);
+}
+
+// ── Draw boxes on overlay canvas ──────────────────────────────────────────────
+const SEV_COLOR = { major: "#f44336", medium: "#ff9800", minor: "#4caf50" };
+
+function drawBoxes(boxes) {
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  if (!boxes || boxes.length === 0) return;
+
+  // boxes are in 640-wide coordinates – scale back to overlay size
+  const scaleX = overlay.width  / CAPTURE_W;
+  const scaleY = overlay.height / (video.videoHeight * CAPTURE_W / video.videoWidth);
+
+  boxes.forEach(b => {
+    const color = SEV_COLOR[b.severity] || "#fff";
+    const x1 = b.x1 * scaleX, y1 = b.y1 * scaleY;
+    const bw = (b.x2 - b.x1) * scaleX, bh = (b.y2 - b.y1) * scaleY;
+
+    // Box
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x1, y1, bw, bh);
+
+    // Label background
+    const label = `${b.severity.toUpperCase()} ${(b.conf * 100).toFixed(0)}%`;
+    ctx.font = "bold 12px sans-serif";
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = color;
+    ctx.fillRect(x1, y1 - 18, tw + 8, 18);
+
+    // Label text
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, x1 + 4, y1 - 4);
+  });
+}
+
+// ── Sidebar feed ──────────────────────────────────────────────────────────────
+let feedCards = 0;
+function updateFeed(boxCount) {
+  const emptyHint = document.getElementById("empty-hint");
+  if (emptyHint) emptyHint.remove();
+
+  const card = document.createElement("div");
+  card.className = "feed-card";
+  const now = new Date().toLocaleTimeString();
+  card.innerHTML = `
+    <div style="flex:1">
+      <div><span class="badge badge-minor">LIVE</span>
+           <strong style="font-size:12px; margin-left:6px;">${boxCount} pothole${boxCount!==1?"s":""} detected</strong></div>
+      <div class="feed-meta">${now}
+        ${gpsLat ? ` · GPS: ${gpsLat.toFixed(4)}, ${gpsLng.toFixed(4)}` : " · No GPS"}
+      </div>
+      <div class="feed-meta">Session total saved: ${sessionSaved}</div>
+    </div>`;
+  feedEl.insertBefore(card, feedEl.firstChild);
+  feedCards++;
+  // Keep max 30 cards
+  while (feedCards > 30 && feedEl.lastChild) {
+    feedEl.removeChild(feedEl.lastChild);
+    feedCards--;
+  }
+}
+
+// ── Start / Stop ──────────────────────────────────────────────────────────────
+startBtn.addEventListener("click", async () => {
+  startBtn.disabled = true;
+  try {
+    await startCamera();
+    startGPS();
+    connectWS();
+    running = true;
+    sendTimer = setInterval(sendFrame, Math.round(1000 / SEND_HZ));
+    startBtn.style.display = "none";
+    stopBtn.style.display  = "flex";
+    toast("Detection started!");
+  } catch (err) {
+    toast("Could not start camera: " + err.message);
+    startBtn.disabled = false;
+  }
+});
+
+stopBtn.addEventListener("click", () => {
+  running = false;
+  clearInterval(sendTimer);
+  sendTimer = null;
+  disconnectWS();
+  stopGPS();
+  stopCamera();
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  stopBtn.style.display  = "none";
+  startBtn.style.display = "flex";
+  startBtn.disabled = false;
+  setStatus("stopped", "");
+  wsDot.className = "dot";
+  toast(`Session ended. ${sessionSaved} potholes saved to DB.`);
+});
+</script>
+</body>
+</html>

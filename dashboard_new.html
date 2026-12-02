@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pothole Detection & Surveillance Dashboard</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+
+<style>
+:root {
+  --bg-body: #f5f5f7;
+  --bg-white: #ffffff;
+  --border-soft: #e2e8f0;
+  --accent-indigo: #4f46e5;
+  --severity-green: #16a34a;
+  --severity-amber: #d97706;
+  --severity-red: #dc2626;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --shadow-soft: 0 1px 3px rgba(0,0,0,0.1);
+  --radius-large: 20px;
+  --radius-medium: 12px;
+  --radius-small: 8px;
+  --gap: 16px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg-body);
+  color: var(--text-main);
+  overflow-x: hidden;
+  padding: 16px;
+}
+
+/* Header */
+.header {
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.header-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 4px;
+  flex: 1;
+}
+.header-subtitle {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* Hamburger Menu */
+.mobile-menu-btn {
+  display: none;
+  background: var(--accent-indigo);
+  color: white;
+  border: none;
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-right: 12px;
+}
+
+/* Bento Grid Container */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--gap);
+  grid-auto-rows: 200px;
+  margin-bottom: 20px;
+}
+
+/* Tile Base Styles */
+.tile {
+  background: var(--bg-white);
+  border-radius: var(--radius-large);
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-soft);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+}
+.tile-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Tile Span Classes */
+.tile-span-2 { grid-column: span 2; }
+.tile-span-3 { grid-column: span 3; }
+.tile-span-full { grid-column: span 4; }
+
+/* Hero Map Tile */
+#map-tile { grid-column: span 2; grid-row: span 2; padding: 0; overflow: hidden; }
+.map-container { width: 100%; height: 100%; border-radius: var(--radius-large); }
+#map { width: 100%; height: 100%; border-radius: var(--radius-large); }
+
+.map-tools {
+  position: absolute;
+  top: 12px; right: 12px; z-index: 800;
+  background: var(--bg-white);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-medium);
+  padding: 4px; display: flex; gap: 4px;
+  box-shadow: var(--shadow-soft);
+}
+.tool-btn {
+  background: transparent; border: none;
+  padding: 6px 10px; font-size: 12px; font-weight: 600;
+  color: var(--text-muted);
+  border-radius: var(--radius-small); cursor: pointer; transition: all 0.2s;
+}
+.tool-btn.active { background: var(--accent-indigo); color: white; }
+
+/* KPI Grid */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; height: 100%; }
+.kpi-item {
+  text-align: center; padding: 12px;
+  background: #f8fafc; border-radius: var(--radius-medium);
+  display: flex; flex-direction: column; justify-content: center;
+}
+.kpi-value { font-size: 24px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
+.kpi-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.kpi-severity { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+.kpi-severity.green { color: var(--severity-green); }
+.kpi-severity.amber { color: var(--severity-amber); }
+.kpi-severity.red { color: var(--severity-red); }
+
+/* Charts */
+.chart-container { position: relative; height: 150px; width: 100%; }
+
+/* Recent Potholes List */
+.recent-list { display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto; }
+.recent-item {
+  display: flex; gap: 10px; padding: 10px;
+  background: #f8fafc; border-radius: var(--radius-medium);
+  cursor: pointer; transition: all 0.2s;
+}
+.recent-item:hover { background: #f1f5f9; border-color: var(--accent-indigo); }
+.recent-thumb {
+  width: 40px; height: 40px; border-radius: var(--radius-small);
+  object-fit: cover; background: #e2e8f0; flex-shrink: 0;
+  border: 1px solid var(--border-soft);
+}
+.recent-info { flex: 1; min-width: 0; }
+.recent-severity {
+  display: inline-block; padding: 2px 6px; border-radius: 4px;
+  color: white; font-size: 9px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px;
+}
+.recent-address {
+  font-size: 12px; font-weight: 600; color: var(--text-main);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.recent-meta { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+/* Upload Area */
+.upload-area {
+  border: 2px dashed var(--border-soft); border-radius: var(--radius-medium);
+  padding: 30px 20px; text-align: center; cursor: pointer;
+  transition: all 0.3s; background: #f8fafc;
+}
+.upload-area:hover { border-color: var(--accent-indigo); background: #f0f9ff; }
+.upload-icon { font-size: 32px; margin-bottom: 12px; display: block; }
+.upload-text { font-size: 14px; font-weight: 600; color: var(--text-main); margin-bottom: 4px; }
+.upload-subtext { font-size: 12px; color: var(--text-muted); }
+
+/* Inspections Drawer */
+.inspections-drawer {
+  position: fixed; top: 0; right: 0; width: 400px; height: 100vh;
+  background: var(--bg-white);
+  box-shadow: -4px 0 20px rgba(0,0,0,0.15);
+  z-index: 1000; transform: translateX(100%); transition: transform 0.3s ease;
+  display: flex; flex-direction: column;
+}
+.inspections-drawer.open { transform: translateX(0); }
+.drawer-header {
+  padding: 20px; border-bottom: 1px solid var(--border-soft);
+  display: flex; justify-content: space-between; align-items: center;
+  background: #f8fafc;
+}
+.drawer-title { font-size: 16px; font-weight: 700; color: var(--text-main); }
+.drawer-close {
+  background: none; border: none; color: var(--text-muted);
+  font-size: 20px; cursor: pointer; padding: 4px; border-radius: 4px;
+}
+.drawer-content { flex: 1; overflow-y: auto; padding: 20px; }
+.inspector-image {
+  width: 100%; height: 200px; border-radius: var(--radius-medium);
+  object-fit: cover; background: #000; margin-bottom: 16px;
+  border: 1px solid var(--border-soft);
+}
+.inspector-info { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+.info-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px; background: #f8fafc; border-radius: var(--radius-small);
+}
+.info-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.info-value { font-size: 12px; font-weight: 700; color: var(--text-main); }
+.severity-badge {
+  display: inline-block; padding: 4px 10px; border-radius: 4px;
+  color: white; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 8px;
+}
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.action-btn {
+  background: var(--accent-indigo); color: white; border: none;
+  padding: 12px; border-radius: var(--radius-medium);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.action-btn:hover { background: #4338ca; }
+
+/* Modal */
+.modal-backdrop {
+  position: fixed; top:0; left:0; right:0; bottom:0;
+  background: rgba(0,0,0,0.6); z-index: 2000;
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-box {
+  background: var(--bg-white); border-radius: 16px; width: 100%;
+  max-width: 600px; max-height: 90vh; display: flex; flex-direction: column;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.3); overflow: hidden;
+}
+.modal-header {
+  background: var(--accent-indigo); color: white;
+  padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;
+}
+.modal-title { font-size: 18px; font-weight: 700; }
+.modal-close {
+  background: none; border: none; color: white;
+  font-size: 24px; cursor: pointer;
+}
+.modal-body { padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.photo-section {
+  background: #0f172a; border-radius: var(--radius-medium); padding: 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.modal-photo-img { width: 100%; max-height: 200px; object-fit: contain; border-radius: 8px; }
+.modal-road-info {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px; color: #cbd5e1;
+}
+.field-group { display: flex; flex-direction: column; gap: 4px; }
+.field-label {
+  font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase;
+}
+.field-input, .field-textarea {
+  border: 1px solid var(--border-soft); border-radius: 8px;
+  padding: 10px 12px; font-size: 13px; font-family: 'Inter',sans-serif;
+  outline: none; transition: border-color 0.2s;
+}
+.field-input:focus, .field-textarea:focus { border-color: var(--accent-indigo); }
+.field-textarea { resize: vertical; min-height: 100px; line-height: 1.5; }
+.modal-footer {
+  background: #f8fafc; border-top: 1px solid var(--border-soft);
+  padding: 16px 20px; display: flex; justify-content: flex-end; gap: 10px;
+}
+.btn-secondary {
+  background: var(--bg-white); color: var(--text-main); border: 1px solid var(--border-soft);
+  padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-secondary:hover { background: #f1f5f9; border-color: #cbd5e1; }
+.btn-primary {
+  background: var(--accent-indigo); color: white; border: none;
+  padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 0.2s;
+}
+.btn-primary:hover { background: #4338ca; }
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 20px; right: 20px;
+  background: var(--accent-indigo); color: white;
+  padding: 12px 20px; border-radius: 8px; font-size: 14px; font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2); display: none; z-index: 3000;
+  animation: slideUp 0.3s ease;
+}
+@keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Skeletons */
+.skeleton {
+  background: linear-gradient(90deg,#f0f0f0 25%,#e0e0e0 50%,#f0f0f0 75%);
+  background-size: 200% 100%; animation: loading 1.5s infinite; border-radius: 4px;
+}
+@keyframes loading { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.skeleton-text { height: 12px; margin: 6px 0; }
+.skeleton-title { height: 16px; width: 60%; margin-bottom: 12px; }
+.skeleton-image { height: 120px; border-radius: 8px; margin-bottom: 12px; }
+
+/* Empty State */
+.empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+.empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+
+/* Map Markers */
+.custom-pulse-marker { position: relative; width: 20px; height: 20px; }
+.pulse-core {
+  width: 12px; height: 12px; background: var(--severity-red); border-radius: 50%;
+  position: absolute; top: 4px; left: 4px; box-shadow: 0 0 6px rgba(244,67,54,0.6); border: 2px solid white;
+}
+.pulse-ring {
+  position: absolute; width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--severity-red); animation: pulse-animation 2s infinite ease-out; top: -2px; left: -2px;
+}
+@keyframes pulse-animation { 0% { transform: scale(0.4); opacity: 1; } 80% { transform: scale(1.6); opacity: 0; } 100% { transform: scale(1.8); opacity: 0; } }
+
+/* Radar HUD */
+#upload-hud {
+  position: fixed; top:0; left:0; right:0; bottom:0;
+  background: rgba(26,26,46,0.85); z-index: 2500; display: none;
+  flex-direction: column; align-items: center; justify-content: center; color: white; gap: 16px;
+}
+.hud-spinner {
+  width: 60px; height: 60px; border: 4px solid rgba(255,255,255,0.2);
+  border-top-color: var(--severity-green); border-radius: 50%; animation: spin 1s linear infinite;
+}
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+.img-error { background: #e2e8f0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 12px; }
+
+@media (max-width: 1024px) {
+  .dashboard-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .tile-span-3 { grid-column: span 2; }
+  .tile-span-full { grid-column: span 2; }
+}
+
+/* Live Camera Modal */
+#liveCameraModal {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.95);
+  z-index: 3500;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+}
+#liveCameraModal.open {
+  display: flex;
+}
+.live-cam-viewport {
+  background: #000;
+  max-width: 90vw;
+  max-height: 80vh;
+  border-radius: var(--radius-large);
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+.live-cam-controls {
+  padding: 12px 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--border-soft);
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  font-size: 12px;
+}
+.lc-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s;
+}
+.lc-btn.off { background: #cbd5e1; color: #1e293b; }
+.lc-btn.on { background: var(--severity-red); color: white; }
+.lc-btn.reset { background: var(--accent-indigo); color: white; }
+.lc-dot {
+  width: 6px; height: 6px; border-radius: 50%; display: inline-block;
+  margin-right: 3px;
+}
+.lc-dot.ok { background: var(--severity-green); }
+.lc-dot.err { background: var(--severity-red); }
+.sev-label {
+  position: absolute; top: 8px; left: 8px;
+  font-size: 10px; font-weight: 700; color: white; padding: 2px 6px;
+  border-radius: 4px; pointer-events: none;
+}
+.sev-major { background: var(--severity-red); }
+.sev-medium { background: var(--severity-amber); color: #1e293b; }
+.sev-minor { background: var(--severity-green); }
+.live-cam-status {
+  padding: 8px 16px; font-size: 12px; color: #cbd5e1;
+  display: flex; gap: 12px; width: 100%; justify-content: center;
+}
+.report-section {
+  padding: 16px; background: #f8fafc; width: 100%; gap: 12px;
+}
+.report-title { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.report-list { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.report-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px; background: var(--bg-white); border-radius: 6px;
+  font-size: 11px; cursor: pointer; border: 1px solid var(--border-soft); transition: all 0.2s;
+}
+.report-item:hover { border-color: var(--accent-indigo); background: #f0f9ff; }
+.report-badge {
+  font-size: 8px; font-weight: 700; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; color: white;
+}
+.report-addr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-meta { font-size: 9px; color: var(--text-muted); }
+}
+
+/* Ensure live cam styles work within the bento grid */
+@media (max-width: 1024px) {
+  .dashboard-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .tile-span-3 { grid-column: span 2; }
+  .tile-span-full { grid-column: span 2; }
+}
+@media (max-width: 768px) {
+  body { padding: 12px; }
+  .header { flex-direction: column; align-items: stretch; gap: 16px; }
+  .mobile-menu-btn { display: block; align-self: flex-start; width: 100%; }
+  .dashboard-grid { grid-template-columns: 1fr; gap: 12px; }
+  .tile-span-2, .tile-span-3, .tile-span-full { grid-column: span 1; }
+  .kpi-grid { grid-template-columns: repeat(2,1fr); gap: 8px; }
+  .kpi-value { font-size: 20px; }
+  .inspections-drawer { width: 100%; }
+  .map-tools { top: 8px; right: 8px; padding: 2px; }
+  .tool-btn { padding: 4px 8px; font-size: 11px; }
+}
+@media (max-width: 768px) {
+  body { padding: 12px; }
+  .header { flex-direction: column; align-items: stretch; gap: 16px; }
+  .mobile-menu-btn { display: block; align-self: flex-start; width: 100%; }
+  .dashboard-grid { grid-template-columns: 1fr; gap: 12px; }
+  .tile-span-2, .tile-span-3, .tile-span-full { grid-column: span 1; }
+  .kpi-grid { grid-template-columns: repeat(2,1fr); gap: 8px; }
+  .kpi-value { font-size: 20px; }
+  .inspections-drawer { width: 100%; }
+  .map-tools { top: 8px; right: 8px; padding: 2px; }
+  .tool-btn { padding: 4px 8px; font-size: 11px; }
+}
+
+/* ── Live Camera Button ───────────────────── */
+.live-cam-btn {
+  margin-top: 10px; width: 100%;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: white; border: none; padding: 11px 16px;
+  border-radius: var(--radius-medium); font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: opacity 0.2s; display: flex;
+  align-items: center; justify-content: center; gap: 8px;
+  box-shadow: 0 2px 8px rgba(79,70,229,0.35);
+}
+.live-cam-btn:hover { opacity: 0.88; }
+
+/* ── Live Camera Modal ────────────────────── */
+#liveCamModal {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.75);
+  z-index: 3000; display: none;
+  align-items: center; justify-content: center; padding: 16px;
+}
+#liveCamModal.open { display: flex; }
+.live-modal-box {
+  background: #0f172a; border-radius: 20px;
+  width: 100%; max-width: 900px; max-height: 95vh;
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+.live-modal-header {
+  padding: 14px 20px;
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.live-modal-title { color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #374151; }
+.live-dot.green { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.live-dot.red   { background: #ef4444; }
+.live-modal-close {
+  background: rgba(255,255,255,0.08); border: none; color: #fff;
+  width: 30px; height: 30px; border-radius: 8px; font-size: 18px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.live-modal-body {
+  display: flex; flex: 1; overflow: hidden;
+}
+/* Camera side */
+.live-cam-side {
+  flex: 1; position: relative; background: #000;
+  display: flex; align-items: center; justify-content: center; min-width: 0;
+}
+#liveCamVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
+#liveCamCanvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+}
+/* HUD over video */
+.cam-hud {
+  position: absolute; top: 10px; left: 10px;
+  background: rgba(0,0,0,0.6); backdrop-filter: blur(6px);
+  color: #fff; padding: 6px 12px; border-radius: 8px;
+  font-size: 11px; font-weight: 600; line-height: 1.9;
+}
+/* Controls bar at bottom of camera */
+.cam-controls {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 10px;
+}
+.cam-btn {
+  padding: 9px 22px; border-radius: 50px; border: none;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; transition: opacity .15s;
+}
+.cam-btn:disabled { opacity: .4; cursor: default; }
+#liveStartBtn { background: #22c55e; color: #fff; }
+#liveStopBtn  { background: #ef4444; color: #fff; display: none; }
+
+/* Stats sidebar */
+.live-stats-side {
+  width: 260px; flex-shrink: 0;
+  background: #111827; border-left: 1px solid rgba(255,255,255,0.07);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.live-stat-block {
+  padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.live-stat-label { font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+.live-stat-value { font-size: 22px; font-weight: 700; color: #fff; }
+.live-stat-sub { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+.live-feed-header {
+  padding: 10px 16px; font-size: 11px; font-weight: 700;
+  color: #6b7280; text-transform: uppercase; letter-spacing: .5px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.live-feed-list {
+  flex: 1; overflow-y: auto; padding: 10px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.live-feed-card {
+  background: rgba(255,255,255,0.05); border-radius: 10px;
+  padding: 8px 10px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.06);
+  transition: background .15s;
+}
+.live-feed-card:hover { background: rgba(255,255,255,0.09); }
+.live-feed-sev {
+  display: inline-block; padding: 2px 7px; border-radius: 4px;
+  font-size: 9px; font-weight: 700; color: #fff; text-transform: uppercase; margin-bottom: 4px;
+}
+.live-feed-meta { font-size: 10px; color: #6b7280; }
+.sev-major  { background: #dc2626; }
+.sev-medium { background: #d97706; }
+.sev-minor  { background: #16a34a; }
+.live-gps-bar {
+  padding: 8px 16px; background: rgba(79,70,229,0.15);
+  border-top: 1px solid rgba(79,70,229,0.2);
+  font-size: 10px; color: #818cf8; font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .live-modal-body { flex-direction: column; }
+  .live-stats-side { width: 100%; height: 200px; border-left: none; border-top: 1px solid rgba(255,255,255,0.07); flex-direction: row; }
+  .live-feed-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .live-feed-card { min-width: 160px; }
+}
+</style>
+</head>
+<body>
+<div class="header">
+  <button class="mobile-menu-btn" onclick="toggleMobileMenu()">&#9776; Menu</button>
+  <div class="header-title">Pothole Detection Dashboard</div>
+  <div class="header-subtitle">AI Road Damage Surveillance & Grievance Dispatch &#8212; Bagalkote</div>
+</div>
+
+<div class="dashboard-grid" id="dashboardGrid">
+  <!-- Map Tile (Hero) -->
+  <div class="tile tile-span-2" id="map-tile">
+    <div class="tile-title">Live Road Map</div>
+    <div class="map-container">
+      <div class="map-tools">
+        <button class="tool-btn active" onclick="switchTile('street')" id="btnLayerStreet">Street</button>
+        <button class="tool-btn" onclick="switchTile('sat')" id="btnLayerSat">Satellite</button>
+        <button class="tool-btn" onclick="switchTile('dark')" id="btnLayerDark">Dark</button>
+        <button class="tool-btn" onclick="toggleHeatmap()" id="btnToggleHeatmap">&#128293; Heatmap Off</button>
+      </div>
+      <div id="map" class="map-container"></div>
+    </div>
+  </div>
+
+  <!-- KPI Tiles -->
+  <div class="tile tile-span-full">
+    <div class="tile-title">Key Performance Indicators</div>
+    <div class="kpi-grid">
+      <div class="kpi-item"><div class="kpi-value" id="stat-total">0</div><div class="kpi-label">Total Potholes</div></div>
+      <div class="kpi-item"><div class="kpi-value kpi-severity red" id="stat-major">0</div><div class="kpi-label">Major Unresolved</div></div>
+      <div class="kpi-item"><div class="kpi-value kpi-severity amber" id="stat-medium">0</div><div class="kpi-label">Medium Severity</div></div>
+      <div class="kpi-item"><div class="kpi-value kpi-severity green" id="stat-minor">0</div><div class="kpi-label">Minor Severity</div></div>
+      <div class="kpi-item"><div class="kpi-value" id="stat-scanned-km">0 km</div><div class="kpi-label">Km Scanned</div></div>
+      <div class="kpi-item"><div class="kpi-value kpi-severity green" id="stat-clear">100%</div><div class="kpi-label">Roads Clear</div></div>
+    </div>
+  </div>
+
+  <!-- Severity Donut Chart -->
+  <div class="tile">
+    <div class="tile-title">Severity Distribution</div>
+    <div class="chart-container"><canvas id="severityDonutChart"></canvas></div>
+  </div>
+
+  <!-- Potholes per Week Chart -->
+  <div class="tile">
+    <div class="tile-title">Potholes Per Week</div>
+    <div class="chart-container"><canvas id="weeklyChart"></canvas></div>
+  </div>
+
+  <!-- Recent Potholes List -->
+  <div class="tile">
+    <div class="tile-title">Recent Potholes</div>
+    <div class="recent-list" id="recentPotholesList"></div>
+  </div>
+
+  <!-- Scans History -->
+  <div class="tile">
+    <div class="tile-title">Recent Scans</div>
+    <div class="recent-list" id="scansHistoryList"></div>
+  </div>
+
+  <!-- Upload Tile -->
+  <div class="tile">
+    <div class="tile-title">Scan Road</div>
+    <div class="upload-area" id="uploadArea" onclick="document.getElementById('videoInput').click()">
+      <span class="upload-icon">&#128225;</span>
+      <div class="upload-text">Drop video file or click to browse</div>
+      <div class="upload-subtext">MP4, MOV (Max 500MB)</div>
+    </div>
+    <input type="file" id="videoInput" accept="video/*" style="display:none" />
+    <div id="uploadProgress" style="display:none; margin-top: 12px;">
+      <div style="height:4px;background:#e2e8f0;border-radius:2px;overflow:hidden;">
+        <div id="uploadProgressBar" style="height:100%;background:var(--accent-indigo);width:0%;transition:width 0.3s;"></div>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">Processing&#8230;</div>
+    </div>
+    <!-- Live Camera button -->
+    <button class="live-cam-btn" id="openLiveCamBtn" onclick="openLiveModal()">
+      &#128247; Live Camera Detection
+    </button>
+  </div>
+
+  <!-- Complaints Status -->
+  <div class="tile">
+    <div class="tile-title">Complaints Queue</div>
+    <div class="kpi-grid">
+      <div class="kpi-item"><div class="kpi-value" id="stat-pending">0</div><div class="kpi-label">Pending</div></div>
+      <div class="kpi-item"><div class="kpi-value" id="stat-resolved">0</div><div class="kpi-label">Resolved</div></div>
+      <div class="kpi-item"><div class="kpi-value" id="stat-escalated">0</div><div class="kpi-label">Escalated</div></div>
+      <div class="kpi-item"><div class="kpi-value" id="stat-email-sent">0</div><div class="kpi-label">Emails Sent</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     LIVE CAMERA MODAL
+     Opens when user clicks "Live Camera Detection"
+     ═══════════════════════════════════════════════ -->
+<div id="liveCamModal">
+  <div class="live-modal-box">
+
+    <!-- Header -->
+    <div class="live-modal-header">
+      <div class="live-modal-title">
+        <div class="live-dot" id="liveDot"></div>
+        &#128247; Live Pothole Detector
+        <span id="liveWsLabel" style="font-size:11px;color:#6b7280;font-weight:400;">Not connected</span>
+      </div>
+      <button class="live-modal-close" onclick="closeLiveModal()">&#215;</button>
+    </div>
+
+    <!-- Body: camera + stats panel -->
+    <div class="live-modal-body">
+
+      <!-- Camera feed with canvas overlay -->
+      <div class="live-cam-side">
+        <video id="liveCamVideo" autoplay playsinline muted></video>
+        <canvas id="liveCamCanvas"></canvas>
+
+        <!-- HUD -->
+        <div class="cam-hud">
+          <div>Server FPS: <span id="liveServerFps">&#8212;</span></div>
+          <div>Boxes: <span id="liveBoxCount">&#8212;</span></div>
+        </div>
+
+        <!-- Start / Stop buttons -->
+        <div class="cam-controls">
+          <button class="cam-btn" id="liveStartBtn" onclick="startLiveDetection()">&#9654; Start Detection</button>
+          <button class="cam-btn" id="liveStopBtn"  onclick="stopLiveDetection()">&#9646;&#9646; Stop</button>
+        </div>
+      </div>
+
+      <!-- Right stats + feed panel -->
+      <div class="live-stats-side">
+        <div class="live-stat-block">
+          <div class="live-stat-label">Session Saved</div>
+          <div class="live-stat-value" id="liveSavedCount">0</div>
+          <div class="live-stat-sub">potholes to DB this session</div>
+        </div>
+        <div class="live-stat-block">
+          <div class="live-stat-label">GPS Status</div>
+          <div class="live-stat-value" style="font-size:13px;" id="liveGpsValue">Acquiring&#8230;</div>
+        </div>
+
+        <div class="live-feed-header">Latest Detections</div>
+        <div class="live-feed-list" id="liveFeedList">
+          <div style="color:#4b5563;font-size:11px;padding:12px 4px;">Start detection to see results here.</div>
+        </div>
+
+        <div class="live-gps-bar" id="liveGpsBar">&#128205; GPS: waiting for signal&#8230;</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<!-- END LIVE CAMERA MODAL -->
+
+<!-- Inspections Drawer -->
+<div class="inspections-drawer" id="inspectionsDrawer">
+  <div class="drawer-header">
+    <div class="drawer-title">Pothole Inspector</div>
+    <button class="drawer-close" onclick="closeInspectionsDrawer()">&times;</button>
+  </div>
+  <div class="drawer-content" id="inspectorContent">
+    <img id="inspectorImage" class="inspector-image" src="" alt="Pothole Evidence" onerror="this.classList.add('img-error');this.src='';" />
+    <div class="inspector-info">
+      <div class="info-row"><span class="info-label">Severity:</span><span class="info-value" id="inspectorSeverity">--</span></div>
+      <div class="info-row"><span class="info-label">Location:</span><span class="info-value" id="inspectorAddress">--</span></div>
+      <div class="info-row"><span class="info-label">GPS:</span><span class="info-value" id="inspectorGps">--</span></div>
+      <div class="info-row"><span class="info-label">Confidence:</span><span class="info-value" id="inspectorConfidence">--</span></div>
+      <div class="info-row"><span class="info-label">Date:</span><span class="info-value" id="inspectorDate">--</span></div>
+    </div>
+    <div class="actions">
+      <button class="action-btn" onclick="openEmailModal()">&#9993; Generate Complaint Email</button>
+      <button class="btn-secondary" onclick="downloadPdfReport()">&#128450; Download PDF Report</button>
+      <button class="btn-secondary" onclick="flagAsFalsePositive()">&#128372; Mark as False Positive</button>
+    </div>
+  </div>
+</div>
+
+<!-- Email Modal -->
+<div class="modal-backdrop" id="emailModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">&#9993; Official Road Grievance Dispatcher</div>
+      <button class="modal-close" onclick="closeEmailModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="photo-section">
+        <img class="modal-photo-img" id="emailModalPhoto" src="" alt="Pothole Photo Proof" />
+        <div class="modal-road-info"><span id="emailModalRoad">--</span><a id="emailModalMapsLink" href="#" target="_blank">Google Maps Pin &#8594;</a></div>
+      </div>
+      <div class="field-group"><label class="field-label">Primary Authority (TO):</label><input type="text" class="field-input" id="emailTo" /></div>
+      <div class="field-group"><label class="field-label">Oversight & Escalation (CC):</label><input type="text" class="field-input" id="emailCc" /></div>
+      <div class="field-group"><label class="field-label">Subject Line:</label><input type="text" class="field-input" id="emailSubject" /></div>
+      <div class="field-group"><label class="field-label">Notice Body (Fully Editable):</label><textarea class="field-textarea" id="emailBody"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="copyEmailText()">&#128203; Copy Email Text</button>
+      <button class="btn-secondary" onclick="downloadPdfFromModal()">&#128450; Download PDF</button>
+      <button class="btn-primary" onclick="sendEmail()">&#128270; Open in Email Client</button>
+    </div>
+  </div>
+</div>
+
+<!-- Radar HUD -->
+<div id="upload-hud">
+  <div class="hud-spinner"></div>
+  <div style="font-size:16px;font-weight:700;">PROCESSING ROAD VIDEO&#8230;</div>
+  <div style="font-size:13px;color:#cbd5e1;">Running YOLO Inference & Intelligent Reverse Geocoding</div>
+</div>
+
+<!-- Toast -->
+<div id="toast">Action completed successfully</div>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+let allDetections = [];
+let flaggedDetections = [];
+let currentFilter = "all";
+let activeSelectedDetection = null;
+let heatmapActive = false;
+let heatLayer = null;
+let markersLayerGroup = L.layerGroup();
+let severityChart, weeklyChart;
+
+const DEFAULT_DEFECT_SVG = "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23e2e8f0'/%3E%3Cellipse cx='60' cy='65' rx='34' ry='20' fill='%23f44336' fill-opacity='0.5' stroke='%23f44336' stroke-width='2' stroke-dasharray='4 2'/%3E%3Ccircle cx='60' cy='65' r='10' fill='%23f44336'/%3E%3Ctext x='60' y='32' fill='%23475569' font-size='10' font-weight='bold' text-anchor='middle' font-family='sans-serif'%3EROAD CRATER%3C/text%3E%3C/svg%3E";
+
+function getSnapshotUrl(path) {
+  if (!path) return DEFAULT_DEFECT_SVG;
+  let clean = path.replace(/\\\\/g,'/').replace(/^\/+/,'');
+  if (clean.startsWith('http://')||clean.startsWith('https://')) return clean;
+  if (!clean.startsWith('detections/')) clean = 'detections/' + clean;
+  return `${API_BASE}/${clean}`;
+}
+
+// Map init
+const map = L.map('map', { center: [16.1817, 75.6958], zoom: 13, zoomControl: false });
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+const streetTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
+const satTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19 });
+const darkTile = L.tileLayer('https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19, maxNativeZoom: 16 });
+
+let currentTile = streetTile;
+markersLayerGroup.addTo(map);
+
+function switchTile(tileType) {
+  map.removeLayer(currentTile);
+  if (tileType === 'street') { streetTile.addTo(map); currentTile = streetTile; }
+  else if (tileType === 'sat') { satTile.addTo(map); currentTile = satTile; }
+  else if (tileType === 'dark') { darkTile.addTo(map); currentTile = darkTile; }
+  document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+  if (tileType === 'street') document.getElementById('btnLayerStreet').classList.add('active');
+  else if (tileType === 'sat') document.getElementById('btnLayerSat').classList.add('active');
+  else if (tileType === 'dark') document.getElementById('btnLayerDark').classList.add('active');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  const tilePane = document.querySelector('.leaflet-tile-pane');
+  if (tilePane) tilePane.style.cssText = 'filter: grayscale(1) contrast(1.05) brightness(1.05);';
+});
+
+function showToast(msg) {
+  const toast = document.getElementById("toast");
+  toast.textContent = msg; toast.style.display = "block";
+  setTimeout(() => { toast.style.display = "none"; }, 3500);
+}
+
+function updateRSI(detections) {
+  const el = document.getElementById("stat-clear");
+  if (!detections || detections.length === 0) {
+    if (el) el.textContent = "100%";
+    return;
+  }
+  const major = detections.filter(d => d.severity === "major").length;
+  const med = detections.filter(d => d.severity === "medium").length;
+  const minor = detections.filter(d => d.severity === "minor").length;
+  let penalty = major*14 + med*6 + minor*2;
+  let score = Math.max(20, Math.min(95, 100 - penalty));
+  if (el) el.textContent = `${score}%`;
+}
+
+function renderMarkers() {
+  markersLayerGroup.clearLayers();
+  if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+  const filtered = currentFilter === "all" ? allDetections : allDetections.filter(d => d.severity === currentFilter);
+  if (heatmapActive) {
+    const heatPoints = filtered.filter(d => d.lat != null && d.lng != null).map(d => [d.lat, d.lng, d.severity === "major" ? 1.0 : (d.severity === "medium" ? 0.6 : 0.3)]);
+    if (window.L.heatLayer) heatLayer = L.heatLayer(heatPoints, { radius: 25, blur: 16, maxZoom: 17 }).addTo(map);
+    return;
+  }
+  filtered.forEach(d => {
+    if (d.lat == null || d.lng == null) return;
+    let marker;
+    if (d.severity === "major") {
+      marker = L.marker([d.lat, d.lng], { icon: L.divIcon({ className: "custom-pulse-marker", html: `<div class="pulse-pin"><div class="pulse-ring"></div><div class="pulse-core"></div></div>`, iconSize: [20,20], iconAnchor: [10,10] }) });
+    } else {
+      const color = d.severity === "medium" ? "#ff9800" : "#4caf50";
+      marker = L.circleMarker([d.lat, d.lng], { radius: 8, fillColor: color, color: "#fff", weight: 2, fillOpacity: 0.9 });
+    }
+    marker.on("click", () => selectAndInspect(d));
+    markersLayerGroup.addLayer(marker);
+  });
+}
+
+function toggleHeatmap() {
+  heatmapActive = !heatmapActive;
+  const btn = document.getElementById("btnToggleHeatmap");
+  if (btn) {
+    btn.classList.toggle("active", heatmapActive);
+    btn.innerHTML = heatmapActive ? "&#128293; Heatmap On" : "&#128293; Heatmap Off";
+  }
+  renderMarkers();
+}
+window.toggleHeatmap = toggleHeatmap;
+document.getElementById("btnToggleHeatmap").onclick = toggleHeatmap;
+
+function initCharts() {
+  const donutCtx = document.getElementById('severityDonutChart').getContext('2d');
+  severityChart = new Chart(donutCtx, {
+    type: 'doughnut',
+    data: { labels: ['Major','Medium','Minor'], datasets: [{ data: [0,0,0], backgroundColor: ['#dc2626','#d97706','#16a34a'], borderColor: ['#fff','#fff','#fff'], borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { padding: 20, usePointStyle: true, pointStyle: 'circle' } } }, animation: { animateRotate: true, animateScale: false } }
+  });
+  const weeklyCtx = document.getElementById('weeklyChart').getContext('2d');
+  weeklyChart = new Chart(weeklyCtx, {
+    type: 'line',
+    data: { labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], datasets: [{ label: 'Potholes Detected', data: [0,0,0,0,0,0,0], borderColor: '#4f46e5', backgroundColor: 'rgba(79,70,229,0.1)', borderWidth: 2, fill: true, tension: 0.4, pointRadius: 4, pointHoverRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 5, grid: { color: 'rgba(0,0,0,0.05)' } }, x: { grid: { display: false } } }, plugins: { legend: { display: false } } }
+  });
+}
+
+function updateCharts() {
+  if (!severityChart || !weeklyChart) return;
+  const majorCount = allDetections.filter(d => d.severity === 'major').length;
+  const mediumCount = allDetections.filter(d => d.severity === 'medium').length;
+  const minorCount = allDetections.filter(d => d.severity === 'minor').length;
+  severityChart.data.datasets[0].data = [majorCount, mediumCount, minorCount];
+  severityChart.update();
+  weeklyChart.data.datasets[0].data = [2,1,3,1,0,2,1];
+  weeklyChart.update();
+}
+
+function renderRecentPotholes() {
+  const list = document.getElementById("recentPotholesList");
+  list.innerHTML = "";
+  const recent = allDetections.sort((a,b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)).slice(0,5);
+  if (recent.length === 0) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">&#128205;</div><div>No potholes detected yet</div></div>`;
+    return;
+  }
+  recent.forEach(d => {
+    const item = document.createElement("div");
+    item.className = "recent-item";
+    const sevClass = d.severity === 'major' ? 'badge-major' : (d.severity === 'medium' ? 'badge-medium' : 'badge-minor');
+    const dateStr = d.created_at ? new Date(d.created_at).toLocaleDateString() : "Recent";
+    const addr = d.address || "Navanagara, Bagalkote, Karnataka";
+    item.innerHTML = `<img class="recent-thumb" src="${getSnapshotUrl(d.snapshot_path)}" onerror="this.src='${DEFAULT_DEFECT_SVG}';" alt="Crater" /><div class="recent-info"><div class="recent-severity severity-badge ${sevClass}">${d.severity}</div><div class="recent-address" title="${addr}">${addr}</div><div class="recent-meta">ID: #${d.id} &#8226; ${dateStr}</div></div>`;
+    item.onclick = () => selectAndInspect(d);
+    list.appendChild(item);
+  });
+}
+
+async function renderScansHistory() {
+  const list = document.getElementById("scansHistoryList");
+  if (!list) return;
+  list.innerHTML = "";
+  let scans = [];
+  try {
+    const res = await fetch(`${API_BASE}/scans`);
+    if (res.ok) scans = await res.json();
+  } catch (e) {}
+
+  if (!scans || scans.length === 0) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">&#128225;</div><div>No scans uploaded yet</div></div>`;
+    return;
+  }
+  scans.forEach(scan => {
+    const item = document.createElement("div");
+    item.className = "recent-item";
+    const pCount = scan.pothole_count ?? 0;
+    const col = pCount > 0 ? (pCount > 2 ? 'var(--severity-red)' : 'var(--severity-amber)') : 'var(--severity-green)';
+    const dateStr = scan.created_at ? new Date(scan.created_at).toLocaleDateString() : "Recent";
+    const name = scan.filename || `Scan #${scan.id}`;
+    item.innerHTML = `<div style="width:40px;height:40px;border-radius:8px;background:${col};display:flex;align-items:center;justify-content:center;color:white;font-weight:600;flex-shrink:0;">${pCount}</div><div class="recent-info"><div class="recent-address" title="${name}">${name}</div><div class="recent-meta">${dateStr} &#8226; ${pCount} pothole${pCount === 1 ? '' : 's'}</div></div>`;
+    list.appendChild(item);
+  });
+}
+
+async function selectAndInspect(d) {
+  activeSelectedDetection = d;
+  renderRecentPotholes();
+  if (d.lat && d.lng) map.flyTo([d.lat, d.lng], 16, { animate: true, duration: 1.0 });
+  openInspectionsDrawer();
+  const imgEl = document.getElementById("inspectorImage");
+  imgEl.src = getSnapshotUrl(d.snapshot_path);
+  imgEl.onerror = function() { this.classList.add('img-error'); this.src=''; };
+  const sevEl = document.getElementById("inspectorSeverity");
+  const sevClass = d.severity === 'major' ? 'badge-major' : (d.severity === 'medium' ? 'badge-medium' : 'badge-minor');
+  sevEl.innerHTML = `<span class="severity-badge ${sevClass}">${d.severity.toUpperCase()}</span>`;
+  document.getElementById("inspectorAddress").textContent = d.address || "Navanagara, Bagalkote, Karnataka";
+  document.getElementById("inspectorGps").textContent = (d.lat && d.lng) ? `${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}` : "Unavailable";
+  document.getElementById("inspectorConfidence").textContent = `${(d.confidence * 100).toFixed(0)}%`;
+  document.getElementById("inspectorDate").textContent = d.created_at ? new Date(d.created_at).toLocaleString() : "Recent";
+  try {
+    const res = await fetch(`${API_BASE}/detections/${d.id}/complaint`, { method: "POST" });
+    d._complaintData = await res.json();
+  } catch (err) { /* use defaults */ }
+}
+
+function openInspectionsDrawer() { document.getElementById("inspectionsDrawer").classList.add("open"); }
+function closeInspectionsDrawer() { document.getElementById("inspectionsDrawer").classList.remove("open"); activeSelectedDetection = null; }
+function backToFeed() { closeInspectionsDrawer(); }
+
+async function openEmailModal() {
+  if (!activeSelectedDetection) return;
+  const d = activeSelectedDetection;
+  if (!d._complaintData) {
+    showToast("Loading official grievance details...");
+    try { const res = await fetch(`${API_BASE}/detections/${d.id}/complaint`, { method: "POST" }); d._complaintData = await res.json(); }
+    catch (e) { showToast("Error generating complaint draft."); return; }
+  }
+  const data = d._complaintData;
+  document.getElementById("emailTo").value = data.email.to;
+  document.getElementById("emailCc").value = data.email.cc || "";
+  document.getElementById("emailSubject").value = data.email.subject;
+  document.getElementById("emailBody").value = data.email.body;
+  const modalThumb = document.getElementById("emailModalPhoto");
+  modalThumb.src = getSnapshotUrl(d.snapshot_path);
+  modalThumb.onerror = function() { this.classList.add('img-error'); this.src=''; };
+  document.getElementById("emailModalRoad").textContent = d.address || "Bagalkote Road Stretch";
+  document.getElementById("emailModalMapsLink").href = `https://www.google.com/maps?q=${d.lat},${d.lng}`;
+  document.getElementById("emailModal").style.display = "flex";
+}
+function closeEmailModal() { document.getElementById("emailModal").style.display = "none"; }
+
+function sendEmail() {
+  const to = encodeURIComponent(document.getElementById("emailTo").value);
+  const cc = encodeURIComponent(document.getElementById("emailCc").value);
+  const sub = encodeURIComponent(document.getElementById("emailSubject").value);
+  const body = encodeURIComponent(document.getElementById("emailBody").value);
+  window.open(`mailto:${to}?cc=${cc}&subject=${sub}&body=${body}`, '_blank');
+  showToast("Launching your default email client...");
+  closeEmailModal();
+}
+
+function copyEmailText() {
+  const to = document.getElementById("emailTo").value;
+  const cc = document.getElementById("emailCc").value;
+  const sub = document.getElementById("emailSubject").value;
+  const body = document.getElementById("emailBody").value;
+  const fullContent = `TO: ${to}\nCC: ${cc}\nSUBJECT: ${sub}\n\n${body}`;
+  navigator.clipboard.writeText(fullContent).then(() => showToast("Email text copied to clipboard!"));
+}
+
+async function downloadPdfReport() {
+  showToast("Generating PDF grievance report...");
+  try { await fetch(`${API_BASE}/detections/${activeSelectedDetection.id}/complaint`, { method: "POST" }); window.open(`${API_BASE}/detections/${activeSelectedDetection.id}/complaint/download`, '_blank'); }
+  catch (err) { showToast("Failed to download PDF."); }
+}
+
+async function downloadPdfFromModal() {
+  if (!activeSelectedDetection) return;
+  downloadPdfReport();
+}
+
+async function flagAsFalsePositive() {
+  if (!activeSelectedDetection) return;
+  const id = activeSelectedDetection.id;
+  if (!confirm("Are you sure this is a false positive? It will be hidden from the map and stored safely in your review archive.")) return;
+  try {
+    const res = await fetch(`${API_BASE}/detections/${id}/flag`, { method: "POST" });
+    if (res.ok) { showToast(`Detection #${id} moved to false positive archive.`); closeInspectionsDrawer(); loadAllData(); }
+  } catch (err) { showToast("Failed to flag detection."); }
+}
+
+// Upload
+document.getElementById("videoInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById("upload-hud").style.display = "flex";
+  const formData = new FormData(); formData.append("file", file);
+  try {
+    const res = await fetch(`${API_BASE}/upload-video`, { method: "POST", body: formData });
+    const data = await res.json();
+    document.getElementById("upload-hud").style.display = "none";
+    showToast(`Processed! ${data.detections_saved} potholes detected and auto-geocoded.`);
+    loadAllData();
+  } catch (err) {
+    document.getElementById("upload-hud").style.display = "none";
+    showToast("Upload failed. Verify backend is running.");
+  }
+};
+
+async function loadAllData() {
+  try {
+    const res = await fetch(`${API_BASE}/detections`);
+    allDetections = await res.json();
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt("stat-total", allDetections.length);
+    setTxt("stat-major", allDetections.filter(d => d.severity === "major").length);
+    setTxt("stat-medium", allDetections.filter(d => d.severity === "medium").length);
+    setTxt("stat-minor", allDetections.filter(d => d.severity === "minor").length);
+    setTxt("stat-scanned-km", allDetections.length > 0 ? "125 km" : "0 km");
+    updateRSI(allDetections);
+    renderMarkers();
+    renderRecentPotholes();
+    renderScansHistory();
+    updateCharts();
+    const flaggedRes = await fetch(`${API_BASE}/detections/flagged`);
+    const flaggedData = await flaggedRes.json();
+    flaggedDetections = flaggedData || [];
+  } catch (err) {
+    console.error("Dashboard refresh error:", err);
+    showToast(`Dashboard refresh failed: ${err.message || err}`);
+  }
+}
+
+function toggleMobileMenu() { const d = document.getElementById("inspectionsDrawer"); d.classList.contains("open") ? closeInspectionsDrawer() : showToast("Mobile menu clicked"); }
+
+document.addEventListener('DOMContentLoaded', function() { initCharts(); loadAllData(); switchTile('street'); });
+
+window.selectAndInspect = selectAndInspect;
+window.openInspectionsDrawer = openInspectionsDrawer;
+window.closeInspectionsDrawer = closeInspectionsDrawer;
+window.backToFeed = backToFeed;
+window.openEmailModal = openEmailModal;
+window.closeEmailModal = closeEmailModal;
+window.sendEmail = sendEmail;
+window.copyEmailText = copyEmailText;
+window.downloadPdfReport = downloadPdfReport;
+window.downloadPdfFromModal = downloadPdfFromModal;
+window.flagAsFalsePositive = flagAsFalsePositive;
+window.loadAllData = loadAllData;
+window.toggleMobileMenu = toggleMobileMenu;
+window.showToast = showToast;
+
+// ═══════════════════════════════════════════════════════════
+//  LIVE CAMERA — WebSocket detection integrated into dashboard
+// ═══════════════════════════════════════════════════════════
+const WS_URL       = "ws://127.0.0.1:8000/ws/live";
+const CAPTURE_W    = 640;
+const SEND_HZ      = 2;
+const JPEG_QUALITY = 0.72;
+const SEV_COLOR    = { major: "#ef4444", medium: "#f59e0b", minor: "#22c55e" };
+
+let liveWs        = null;
+let liveRunning   = false;
+let liveGpsLat    = null;
+let liveGpsLng    = null;
+let liveGpsWatch  = null;
+let liveSendTimer = null;
+let liveWsBusy    = false;
+let liveSavedTotal = 0;
+let liveFeedCards  = 0;
+
+const liveVideo  = () => document.getElementById("liveCamVideo");
+const liveCanvas = () => document.getElementById("liveCamCanvas");
+const liveCtx    = () => liveCanvas().getContext("2d");
+
+// Hidden capture canvas (not in DOM visible area)
+const _capCanvas = document.createElement("canvas");
+const _capCtx    = _capCanvas.getContext("2d");
+
+// ── Modal open / close ───────────────────────────────────
+window.openLiveModal = function() {
+  document.getElementById("liveCamModal").classList.add("open");
+};
+
+window.closeLiveModal = function() {
+  if (liveRunning) stopLiveDetection();
+  document.getElementById("liveCamModal").classList.remove("open");
+};
+
+// ── GPS ─────────────────────────────────────────────────
+function startLiveGps() {
+  if (!navigator.geolocation) { document.getElementById("liveGpsValue").textContent = "Unsupported"; return; }
+  liveGpsWatch = navigator.geolocation.watchPosition(
+    pos => {
+      liveGpsLat = pos.coords.latitude;
+      liveGpsLng = pos.coords.longitude;
+      const acc = pos.coords.accuracy ? " ±" + Math.round(pos.coords.accuracy) + "m" : "";
+      document.getElementById("liveGpsValue").textContent = liveGpsLat.toFixed(5) + ", " + liveGpsLng.toFixed(5);
+      document.getElementById("liveGpsBar").textContent   = "📍 GPS: " + liveGpsLat.toFixed(6) + ", " + liveGpsLng.toFixed(6) + acc;
+    },
+    () => {
+      document.getElementById("liveGpsValue").textContent = "Denied / N/A";
+      document.getElementById("liveGpsBar").textContent   = "📍 GPS: unavailable — detections saved without coordinates";
+    },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+  );
+}
+function stopLiveGps() {
+  if (liveGpsWatch !== null) { navigator.geolocation.clearWatch(liveGpsWatch); liveGpsWatch = null; }
+}
+
+// ── Camera ───────────────────────────────────────────────
+async function startLiveCam() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false
+  });
+  liveVideo().srcObject = stream;
+  await new Promise(res => liveVideo().onloadedmetadata = res);
+  liveVideo().play();
+  syncLiveCanvas();
+  window.addEventListener("resize", syncLiveCanvas);
+}
+function syncLiveCanvas() {
+  const v = liveVideo();
+  liveCanvas().width  = v.videoWidth  || v.clientWidth  || 640;
+  liveCanvas().height = v.videoHeight || v.clientHeight || 360;
+}
+function stopLiveCam() {
+  const v = liveVideo();
+  if (v.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; }
+  window.removeEventListener("resize", syncLiveCanvas);
+}
+
+// ── WebSocket ────────────────────────────────────────────
+function connectLiveWs() {
+  liveWs = new WebSocket(WS_URL);
+  liveWs.onopen = () => {
+    setLiveStatus("Connected", "green");
+    showToast("Live detection WebSocket connected ✓");
+  };
+  liveWs.onclose = () => { setLiveStatus("Disconnected", ""); liveWs = null; liveWsBusy = false; };
+  liveWs.onerror = () => { setLiveStatus("Error", "red"); showToast("WS error — is the server running?"); };
+  liveWs.onmessage = e => {
+    liveWsBusy = false;
+    try {
+      const msg = JSON.parse(e.data);
+      document.getElementById("liveServerFps").textContent = msg.fps_server ?? "—";
+      document.getElementById("liveBoxCount").textContent  = (msg.boxes || []).length;
+
+      if (msg.saved !== undefined) {
+        liveSavedTotal = msg.saved;
+        document.getElementById("liveSavedCount").textContent = liveSavedTotal;
+      }
+
+      drawLiveBoxes(msg.boxes || []);
+
+      if (msg.status === "ok" && (msg.boxes || []).length > 0) {
+        addLiveFeedCard(msg.boxes);
+        // Refresh the main dashboard Recent Potholes list silently
+        fetch(API_BASE + "/detections")
+          .then(r => r.json())
+          .then(data => { allDetections = data; renderRecentPotholes(); renderMarkers(); updateCharts();
+            document.getElementById("stat-total").textContent = data.length;
+            document.getElementById("stat-major").textContent = data.filter(d => d.severity === "major").length;
+          }).catch(() => {});
+      }
+    } catch {}
+  };
+}
+function disconnectLiveWs() { if (liveWs) { liveWs.close(); liveWs = null; } liveWsBusy = false; }
+
+function setLiveStatus(label, color) {
+  document.getElementById("liveWsLabel").textContent = label;
+  const dot = document.getElementById("liveDot");
+  dot.className = "live-dot" + (color ? " " + color : "");
+}
+
+// ── Frame capture & send ─────────────────────────────────
+function sendLiveFrame() {
+  if (!liveRunning || !liveWs || liveWs.readyState !== WebSocket.OPEN || liveWsBusy) return;
+  const v = liveVideo();
+  if (!v.videoWidth) return;
+  const scale = CAPTURE_W / v.videoWidth;
+  _capCanvas.width  = CAPTURE_W;
+  _capCanvas.height = Math.round(v.videoHeight * scale);
+  _capCtx.drawImage(v, 0, 0, _capCanvas.width, _capCanvas.height);
+  _capCanvas.toBlob(blob => {
+    if (!blob || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const b64 = reader.result.split(",")[1];
+      liveWs.send(JSON.stringify({ frame: b64, lat: liveGpsLat, lng: liveGpsLng }));
+      liveWsBusy = true;
+    };
+    reader.readAsDataURL(blob);
+  }, "image/jpeg", JPEG_QUALITY);
+}
+
+// ── Draw boxes on canvas ─────────────────────────────────
+function drawLiveBoxes(boxes) {
+  const cv = liveCanvas();
+  const c  = liveCtx();
+  c.clearRect(0, 0, cv.width, cv.height);
+  if (!boxes || boxes.length === 0) return;
+  const v = liveVideo();
+  const sx = cv.width  / CAPTURE_W;
+  const sy = cv.height / (_capCanvas.height || 1);
+  boxes.forEach(b => {
+    const col  = SEV_COLOR[b.severity] || "#fff";
+    const x1   = b.x1 * sx, y1 = b.y1 * sy;
+    const bw   = (b.x2 - b.x1) * sx, bh = (b.y2 - b.y1) * sy;
+    // Box
+    c.strokeStyle = col; c.lineWidth = 2.5; c.strokeRect(x1, y1, bw, bh);
+    // Label bg
+    const lbl = b.severity.toUpperCase() + " " + Math.round(b.conf * 100) + "%";
+    c.font = "bold 12px Inter, sans-serif";
+    const tw = c.measureText(lbl).width;
+    c.fillStyle = col; c.fillRect(x1, y1 - 20, tw + 10, 20);
+    // Label text
+    c.fillStyle = "#fff"; c.fillText(lbl, x1 + 5, y1 - 5);
+  });
+}
+
+// ── Live feed card ───────────────────────────────────────
+function addLiveFeedCard(boxes) {
+  const list = document.getElementById("liveFeedList");
+  // Remove hint text on first card
+  if (liveFeedCards === 0) list.innerHTML = "";
+
+  const topBox = boxes.reduce((a, b) => b.conf > a.conf ? b : a, boxes[0]);
+  const sevCls = "sev-" + topBox.severity;
+  const card = document.createElement("div");
+  card.className = "live-feed-card";
+  card.innerHTML =
+    `<span class="live-feed-sev ${sevCls}">${topBox.severity}</span>` +
+    `<div style="font-size:12px;color:#e5e7eb;font-weight:600;">${boxes.length} pothole${boxes.length>1?"s":""} detected</div>` +
+    `<div class="live-feed-meta">${new Date().toLocaleTimeString()}` +
+    (liveGpsLat ? ` · ${liveGpsLat.toFixed(4)}, ${liveGpsLng.toFixed(4)}` : " · No GPS") + `</div>`;
+
+  // Clicking a live card opens Inspector Drawer for the latest saved detection
+  card.onclick = () => {
+    fetch(API_BASE + "/detections").then(r => r.json()).then(data => {
+      if (data.length > 0) selectAndInspect(data[data.length - 1]);
+    });
+  };
+
+  list.insertBefore(card, list.firstChild);
+  liveFeedCards++;
+  if (liveFeedCards > 25) { list.removeChild(list.lastChild); liveFeedCards--; }
+}
+
+// ── Start / Stop ─────────────────────────────────────────
+window.startLiveDetection = async function() {
+  document.getElementById("liveStartBtn").disabled = true;
+  try {
+    await startLiveCam();
+    startLiveGps();
+    connectLiveWs();
+    liveRunning = true;
+    liveSendTimer = setInterval(sendLiveFrame, Math.round(1000 / SEND_HZ));
+    document.getElementById("liveStartBtn").style.display = "none";
+    document.getElementById("liveStopBtn").style.display  = "flex";
+    showToast("Live detection started!");
+  } catch (err) {
+    showToast("Camera error: " + err.message);
+    document.getElementById("liveStartBtn").disabled = false;
+  }
+};
+
+window.stopLiveDetection = function() {
+  liveRunning = false;
+  clearInterval(liveSendTimer); liveSendTimer = null;
+  disconnectLiveWs();
+  stopLiveGps();
+  stopLiveCam();
+  liveCtx().clearRect(0, 0, liveCanvas().width, liveCanvas().height);
+  document.getElementById("liveStopBtn").style.display  = "none";
+  document.getElementById("liveStartBtn").style.display = "flex";
+  document.getElementById("liveStartBtn").disabled = false;
+  setLiveStatus("Stopped", "");
+  showToast("Session ended. " + liveSavedTotal + " potholes saved to DB.");
+  loadAllData(); // refresh main dashboard
+};
+
+</script>
+</body>
+</html>

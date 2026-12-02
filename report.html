@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report a Pothole</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--board:#0e4d3b;--mark:#f4c20d;--ink:#16191c;--sheet:#e6e9e7;--edge:#c9d0cb;--mute:#5d6862;--major:#d2382f;--minor:#43a047}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sheet);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;padding:18px}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.hero{background:var(--board);color:#fff;border-radius:20px;padding:24px 28px;border:2px solid rgba(255,255,255,.7)}
+.hero h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;margin:0 0 4px}
+.hero p{margin:0;color:#d5e7de;font-size:15px}
+.card{background:#fff;border:1.5px solid var(--edge);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.drop{border:2px dashed var(--edge);border-radius:10px;padding:26px 16px;text-align:center;cursor:pointer;background:#fafbfa}
+.drop:hover{border-color:var(--board);background:#f1f6f3}
+.preview{width:100%;max-height:260px;object-fit:cover;border-radius:8px;display:none;border:1px solid var(--edge)}
+.gps{font-size:14px;padding:10px 12px;border-radius:8px;background:#f4f6f5;color:var(--mute)}
+.gps.ok{background:#edf7ef;color:#1b5e20}
+.btn{background:var(--board);color:#fff;border:0;border-radius:8px;padding:12px 16px;font:600 16px Barlow,sans-serif;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.res{padding:12px;border-radius:8px;font-size:14px;display:none}
+.res.ok{background:#edf7ef;border:1px solid #a5d6a7;color:#1b5e20}
+.res.warn{background:#fff8e1;border:1px solid #ffe082;color:#7a5300}
+.res.err{background:#fdecea;border:1px solid #f5c6cb;color:#8a1c17}
+.back{color:var(--board);font-weight:600;text-decoration:none;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>Report a Pothole</h1>
+    <p>Snap or upload a road photo. AI verifies the pothole and logs its GPS location.</p>
+  </div>
+  <div class="card">
+    <div class="gps" id="gpsStatus">Acquiring device GPS...</div>
+    <div class="drop" id="dropArea" onclick="document.getElementById('photoInput').click()">
+      <b>Tap to take photo or choose image</b><br>
+      <small style="color:var(--mute)">JPG / PNG — EXIF GPS is also read if available</small>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+    <img id="previewImg" class="preview" alt="Selected road photo">
+    <button class="btn" id="submitBtn" disabled onclick="submitReport()">Analyze & Submit Report</button>
+    <div class="res" id="resultBox"></div>
+    <a class="back" href="/">&larr; Back to Dashboard</a>
+  </div>
+</div>
+<script>
+let selectedFile = null, gpsLat = null, gpsLng = null, gpsAcc = null;
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(
+    pos => {
+      gpsLat = pos.coords.latitude;
+      gpsLng = pos.coords.longitude;
+      gpsAcc = pos.coords.accuracy;
+      const el = document.getElementById("gpsStatus");
+      el.className = "gps ok";
+      el.textContent = `GPS locked: ${gpsLat.toFixed(5)}, ${gpsLng.toFixed(5)} (±${Math.round(gpsAcc || 0)}m)`;
+    },
+    () => {
+      document.getElementById("gpsStatus").textContent = "Browser GPS unavailable — will try photo EXIF GPS.";
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+document.getElementById("photoInput").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  selectedFile = f;
+  const img = document.getElementById("previewImg");
+  img.src = URL.createObjectURL(f);
+  img.style.display = "block";
+  document.getElementById("submitBtn").disabled = false;
+  document.getElementById("resultBox").style.display = "none";
+};
+async function submitReport() {
+  if (!selectedFile) return;
+  const btn = document.getElementById("submitBtn");
+  const resBox = document.getElementById("resultBox");
+  btn.disabled = true;
+  btn.textContent = "Analyzing photo...";
+  const fd = new FormData();
+  fd.append("file", selectedFile);
+  if (gpsLat !== null && gpsLng !== null) {
+    fd.append("lat", gpsLat);
+    fd.append("lng", gpsLng);
+    if (gpsAcc !== null) fd.append("accuracy_m", gpsAcc);
+  }
+  try {
+    const r = await fetch("/report", { method: "POST", body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "Submission failed");
+    resBox.style.display = "block";
+    if (!data.detected) {
+      resBox.className = "res warn";
+      resBox.textContent = "No pothole detected in this photo. Try a clearer angle.";
+    } else if (data.duplicate_skipped) {
+      resBox.className = "res warn";
+      resBox.textContent = "Pothole detected, and it matches an already logged pothole at this location.";
+    } else {
+      resBox.className = "res ok";
+      resBox.textContent = `Logged ${data.saved_ids.length} pothole(s) (#${data.saved_ids.join(", #")}) at ${data.address || "coordinates"}.`;
+    }
+  } catch (err) {
+    resBox.style.display = "block";
+    resBox.className = "res err";
+    resBox.textContent = err.message || "Failed to submit report.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analyze & Submit Report";
+  }
+}
+</script>
+</body>
+</html>
