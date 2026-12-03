@@ -8,3 +8,7 @@ uploads/
 detections/
 complaints/
 .env
+mobile_app/node_modules/
+mobile_app/android/app/build/
+mobile_app/android/.gradle/
+

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CivicPulse Pothole</title>
+<style>
+:root{--board:#0e4d3b;--mark:#f4c20d;--ink:#16191c;--sheet:#e6e9e7;--edge:#c9d0cb;--mute:#5d6862}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sheet);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif;padding:16px}
+.wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.hero{background:var(--board);color:#fff;border-radius:18px;padding:20px 22px;border:2px solid rgba(255,255,255,.7)}
+.hero h1{margin:0 0 4px;font-size:26px}
+.hero p{margin:0;color:#d5e7de;font-size:14px}
+.card{background:#fff;border:1.5px solid var(--edge);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+label{font-size:13px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;gap:5px}
+input[type="url"]{padding:10px 12px;border:1.5px solid var(--edge);border-radius:8px;font-size:15px;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{background:var(--board);color:#fff;border:0;border-radius:8px;padding:11px 14px;font:600 15px system-ui,sans-serif;cursor:pointer;text-align:center;text-decoration:none;flex:1}
+.btn.ghost{background:#f4f6f5;color:var(--ink);border:1.5px solid var(--edge)}
+.btn.mark{background:var(--mark);color:var(--ink)}
+.btn:disabled{opacity:.5}
+.drop{border:2px dashed var(--edge);border-radius:10px;padding:22px 14px;text-align:center;background:#fafbfa;cursor:pointer}
+.preview{width:100%;max-height:240px;object-fit:cover;border-radius:8px;display:none}
+.status{font-size:13px;padding:9px 11px;border-radius:8px;background:#f4f6f5;color:var(--mute)}
+.status.ok{background:#edf7ef;color:#1b5e20}
+.status.err{background:#fdecea;color:#8a1c17}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>CivicPulse Pothole</h1>
+    <p>Mobile Road Damage Reporter &amp; Surveillance Client</p>
+  </div>
+
+  <div class="card">
+    <label>Backend Server URL (Codespaces / Tunnel / Local IP)
+      <input type="url" id="serverUrl" placeholder="https://your-server-url" />
+    </label>
+    <div class="row">
+      <button class="btn ghost" onclick="saveServer()">Save URL</button>
+      <button class="btn ghost" onclick="testServer()">Test Connection</button>
+    </div>
+    <div class="status" id="connStatus">Enter your backend URL and tap Test Connection.</div>
+    <div class="row">
+      <button class="btn mark" onclick="openPage('/')">Open Dashboard</button>
+      <button class="btn" onclick="openPage('/live')">Live Camera</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:700;font-size:17px">Quick Citizen Photo Report</div>
+    <div class="status" id="gpsStatus">Acquiring GPS...</div>
+    <div class="drop" onclick="document.getElementById('photoInput').click()">
+      <b>Tap to take pothole photo</b><br>
+      <small style="color:var(--mute)">Attaches phone GPS automatically</small>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+    <img id="previewImg" class="preview" alt="Preview">
+    <button class="btn" id="submitBtn" disabled onclick="submitPhoto()">Analyze &amp; Send to Server</button>
+    <div class="status" id="reportStatus" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+const KEY = "civicpulse_server_url";
+let selectedFile = null, gpsLat = null, gpsLng = null, gpsAcc = null;
+
+function getBase() {
+  return (document.getElementById("serverUrl").value || "").trim().replace(/\/+$/, "");
+}
+document.getElementById("serverUrl").value = localStorage.getItem(KEY) || "http://127.0.0.1:8000";
+
+function saveServer() {
+  localStorage.setItem(KEY, getBase());
+  setStatus("connStatus", "Server URL saved.", "ok");
+}
+async function testServer() {
+  const base = getBase();
+  if (!base) return setStatus("connStatus", "Please enter a valid URL.", "err");
+  saveServer();
+  setStatus("connStatus", "Testing connection...", "");
+  try {
+    const r = await fetch(base + "/detections");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    setStatus("connStatus", `Connected! (${d.length} detections on server)`, "ok");
+  } catch (e) {
+    setStatus("connStatus", "Could not reach server: " + (e.message || e), "err");
+  }
+}
+function openPage(path) {
+  const base = getBase();
+  if (!base) return setStatus("connStatus", "Set Server URL first.", "err");
+  saveServer();
+  window.location.href = base + path;
+}
+function setStatus(id, msg, cls) {
+  const el = document.getElementById(id);
+  el.style.display = "block";
+  el.textContent = msg;
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(
+    pos => {
+      gpsLat = pos.coords.latitude;
+      gpsLng = pos.coords.longitude;
+      gpsAcc = pos.coords.accuracy;
+      setStatus("gpsStatus", `GPS ready: ${gpsLat.toFixed(5)}, ${gpsLng.toFixed(5)} (±${Math.round(gpsAcc || 0)}m)`, "ok");
+    },
+    () => setStatus("gpsStatus", "GPS unavailable — enable location permission.", ""),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+document.getElementById("photoInput").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  selectedFile = f;
+  const img = document.getElementById("previewImg");
+  img.src = URL.createObjectURL(f);
+  img.style.display = "block";
+  document.getElementById("submitBtn").disabled = false;
+  document.getElementById("reportStatus").style.display = "none";
+};
+
+async function submitPhoto() {
+  const base = getBase();
+  if (!base) return setStatus("reportStatus", "Set Server URL above first.", "err");
+  if (!selectedFile) return;
+  const btn = document.getElementById("submitBtn");
+  btn.disabled = true;
+  btn.textContent = "Uploading & detecting...";
+  const fd = new FormData();
+  fd.append("file", selectedFile);
+  if (gpsLat !== null && gpsLng !== null) {
+    fd.append("lat", gpsLat);
+    fd.append("lng", gpsLng);
+    if (gpsAcc !== null) fd.append("accuracy_m", gpsAcc);
+  }
+  try {
+    const r = await fetch(base + "/report", { method: "POST", body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "Upload failed");
+    if (!data.detected) {
+      setStatus("reportStatus", "No pothole detected in this photo.", "");
+    } else if (data.duplicate_skipped) {
+      setStatus("reportStatus", "Pothole already logged at this location.", "ok");
+    } else {
+      setStatus("reportStatus", `Saved pothole #${data.saved_ids.join(", #")} (${data.address || "GPS logged"})!`, "ok");
+    }
+  } catch (e) {
+    setStatus("reportStatus", "Error: " + (e.message || e), "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analyze & Send to Server";
+  }
+}
+</script>
+</body>
+</html>
