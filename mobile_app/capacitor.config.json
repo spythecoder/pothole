@@ -1,0 +1,8 @@
+{
+  "appId": "com.civicpulse.pothole",
+  "appName": "CivicPulse Pothole",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  }
+}
