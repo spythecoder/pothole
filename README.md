@@ -1,3 +1,13 @@
+---
+title: CivicPulse Pothole
+emoji: 🛣️
+colorFrom: green
+colorTo: yellow
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # CivicPulse — AI Pothole Detection & Grievance Pipeline
 
 AI-powered road damage surveillance system using **YOLOv8** (`best.pt`), **FastAPI**, **Leaflet**, and automated municipal grievance routing.
